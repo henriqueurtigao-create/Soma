@@ -153,6 +153,8 @@ input:focus,select:focus{border-color:var(--accent);outline:none}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .stats div{min-width:0}
 .stats b{display:block;font-family:var(--f-display);font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:440px){.stats b{font-size:clamp(14px,4.3vw,18px);letter-spacing:-.02em}}
+.salbtn{background:none;border:0;padding:0;font:inherit;color:inherit}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
 .chip{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 12px;text-align:left}
 .chip b{display:block;font-size:14px}
@@ -178,6 +180,14 @@ details.mais>div{display:grid;gap:12px}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
 nav.tabs .wrap{display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding-block:6px}
 nav.tabs .wrap.seis{grid-template-columns:repeat(6,1fr)}
+.hdr-dir{display:flex;align-items:center;gap:8px}
+.olho{width:38px;height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;flex:none}
+.olho svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.olho.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.salbtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer}
+.salbtn b{display:block;font-size:15px}.salbtn small{color:var(--muted)}
+.cartot{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.cartot span{display:block;font-size:11px;color:var(--muted)}.cartot b{font-size:14px}
 nav.tabs .wrap.seis button{font-size:10.5px}
 .tx.tf .val{color:var(--muted)}
 .tx .obs{display:block;font-style:italic;color:var(--muted);font-weight:400;white-space:normal}
@@ -345,7 +355,8 @@ nav.tabs button.add span.plus{width:52px;height:52px;border-radius:16px;backgrou
 
 <header class="top"><div class="wrap">
   <div class="brand"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#1B2B4B"/><path d="M37 74 V28 M26 40 L37 27 L48 40" fill="none" stroke="#4CD39A" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M63 26 V72 M52 60 L63 73 L74 60" fill="none" stroke="#FF7A6B" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/></svg><div>Soma<small id="who">Carregando…</small></div></div>
-  <div class="stepper" id="stepper"><button id="prev" aria-label="Anterior">‹</button><span id="period"></span><button id="next" aria-label="Próximo">›</button></div>
+  <div class="hdr-dir"><div class="stepper" id="stepper"><button id="prev" aria-label="Anterior">‹</button><span id="period"></span><button id="next" aria-label="Próximo">›</button></div>
+  <button id="olho" class="olho" data-act="olho" aria-label="Ocultar valores"></button></div>
 </div></header>
 
 <div class="wrap"><main id="view"></main></div>
@@ -464,7 +475,7 @@ const lsSet = (k,v) => {try{localStorage.setItem(k,v)}catch(e){}};
 /* ---------- Estado ---------- */
 const S = {
   lanc:[], contas:[], itens:[], pessoas:[], tetos:{}, prefs:null, isOwner:false, corSel:'', loaded:{}, slow:false, err:null,
-  uid:null, canWrite:true, names:{}, tab:lsGet('cf_tab')||'inicio', visao:'todos', lancRaw:[], catcfg:{}, empresas:[], pjSel:'',
+  uid:null, canWrite:true, names:{}, tab:lsGet('cf_tab')||'inicio', visao:'todos', oculto:lsGet('cf_oculto')==='1', salAno:'', salVolta:'inicio', lancRaw:[], catcfg:{}, empresas:[], pjSel:'',
   mes: hojeISO().slice(0,7),
   f:{ano:+hojeISO().slice(0,4), tipo:'despesa', cat:'', sub:'', item:'', autor:'', conta:''},
 };
@@ -532,15 +543,18 @@ function mesFatura(l){
 
 /* ---------- Render ---------- */
 const $view = document.getElementById('view');
+// "Ocultar valores": troca os valores em reais da tela por ••••• (os dados não mudam)
+const ocultarValores = h => h.replace(/[−-]?R\$[\s\u00a0]?[\d.]+(?:,\d+)?/g,'R$ •••••').replace(/(class="r-big">)[^<]*/,'$1•••');
+const ICO_OLHO='<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const ICO_OLHO_F='<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const membrosVisao=()=>S.pessoas.filter(p=>(ACESSO?.emails||[]).includes((p.email||'').toLowerCase()));
 function visivel(l){return S.visao==='todos'||l.autor===S.visao}
 function render(){
   if(S.visao!=='todos'&&!membrosVisao().some(p=>p.id===S.visao)) S.visao='todos';
   S.lanc=(S.lancRaw||[]).filter(l=>visivel(l)&&!ehPJ(l));   // pessoal: o que é da empresa fica na aba Empresa
-  const temPJ=empresas().length>0;
-  if(S.tab==='pj'&&!temPJ) S.tab='inicio';
-  const tpj=document.getElementById('tabPJ'); if(tpj) tpj.hidden=!temPJ;
-  document.querySelector('nav.tabs .wrap')?.classList.toggle('seis',temPJ);
+  const tpj=document.getElementById('tabPJ'); if(tpj) tpj.hidden=false;   // aba Empresa sempre à mão
+  document.querySelector('nav.tabs .wrap')?.classList.add('seis');
+  const olho=document.getElementById('olho'); if(olho){olho.classList.toggle('on',S.oculto);olho.setAttribute('aria-label',S.oculto?'Mostrar valores':'Ocultar valores');olho.innerHTML=S.oculto?ICO_OLHO_F:ICO_OLHO}
   document.querySelectorAll('nav.tabs [data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===S.tab));
   const per = document.getElementById('period'), step=document.getElementById('stepper');
   step.hidden = !(S.tab==='inicio'||S.tab==='relatorios'||S.tab==='pj');
@@ -552,7 +566,8 @@ function render(){
   if(!db && S.ready) html += `<div class="banner">Sem conexão com o banco de dados. Verifique a internet.</div>`;
   if(S.err) html += `<div class="banner">Não foi possível carregar os dados (${esc(S.err)}). Recarregue a página.</div>`;
   else if(S.slow) html += `<div class="banner">Sem conexão com o servidor. Você vê os dados salvos neste aparelho e o que lançar sincroniza quando a internet voltar.</div>`;
-  html += ({inicio:vInicio,relatorios:vRelatorios,contas:vContas,familia:vAjustes,pj:vEmpresa}[S.tab]||vInicio)();
+  html += ({inicio:vInicio,relatorios:vRelatorios,contas:vContas,familia:vAjustes,pj:vEmpresa,salario:vSalario}[S.tab]||vInicio)();
+  if(S.oculto) html = ocultarValores(html);
   $view.innerHTML = html;
 }
 
@@ -609,6 +624,8 @@ function vInicio(){
       if(p>=.9) al.push({n:p>=1?'bad':'warn',ic:cid,t:`${catById(cid).nome}: ${(p*100).toFixed(0)}% do teto`,s:`${brl0(v)} de ${brl0(teto)} em ${nomeMes}`,act:'verCat',cat:cid})});
     const atras=pend.filter(f=>f.ult&&dia>f.dia+2);
     atras.slice(0,3).forEach(f=>al.push({n:'warn',ic:f.cat,t:`${rotFixa(f)} ainda não foi lançada`,s:`Em ${MES_LONGO[+f.ult.data.slice(5,7)-1]}: ${brl0(f.ult.valor)}, dia ${f.dia}`,act:'fixa',key:f.key}));
+    const ub=lsGet('cf_ultbackup');
+    if(podeLancar()&&S.lancRaw.length>=10&&(!ub||(Date.now()-new Date(ub+'T12:00:00'))/864e5>30)) al.push({n:'warn',ic:'reserva',t:ub?'Faz mais de 30 dias do último backup':'Você ainda não fez backup',s:'Toque para baixar uma cópia de tudo neste aparelho',act:'backup'});
     if(atras.length>3) al.push({n:'warn',ic:'outros',t:`Mais ${atras.length-3} contas fixas pendentes`,s:'Veja a lista de contas fixas abaixo',act:'scrollFixas'});
     if(dia>=10&&gastos.length){const proj=fx+vr/dia*dim;
       if(tPrev>0&&proj>tPrev*1.1) al.push({n:'warn',ic:'investimentos',t:`No ritmo atual, ${nomeMes} fecha em ${brl0(proj)}`,s:`${((proj/tPrev-1)*100).toFixed(0)}% acima de ${MES_LONGO[+P.slice(5)-1]} (${brl0(tPrev)})`,act:'verMes'});
@@ -650,10 +667,16 @@ function vInicio(){
 
   // Saldo e faturas
   const fat=c=>sum(S.lancRaw.filter(l=>l.conta===c.id&&l.tipo==='despesa'&&mesFatura(l)===M));
+  h+=`<section class="card"><button class="salbtn" data-act="abrirSalario">${icone('receitas')}<span><b>💰 Salário médio</b><small>quanto sobra por mês do salário e das comissões, já sem impostos</small></span></button></section>`;
   if(bancos.length||cartoes.length){
     h+=`<section class="mini">
       <button class="card mcard" data-act="tab" data-tab="contas"><span class="label">Saldo em contas</span><b>${brl0(somaSaldos(contasSaldo().filter(c=>!c.empresa)))}</b><small>${contasSaldo().filter(c=>!c.empresa).length} conta${contasSaldo().filter(c=>!c.empresa).length!==1?'s':''} pessoa${contasSaldo().filter(c=>!c.empresa).length!==1?'is':'l'}</small></button>
       <button class="card mcard" data-act="tab" data-tab="contas"><span class="label">Faturas do mês</span><b>${brl0(cartoes.reduce((a,c)=>a+fat(c),0))}</b><small>${cartoes.length} ${cartoes.length!==1?'cartões':'cartão'}</small></button></section>`;
+  }
+  if(cartoes.length&&atual){
+    const rs=cartoes.map(c=>[c,resumoCartao(c)]);
+    h+=`<section class="card"><h2>Cartões <span class="aux">toque para ver a fatura</span></h2>${rs.map(([c,r])=>`<button class="acct" data-act="verFatura" data-id="${c.id}"><span><span class="n">${esc(c.nome)}</span><br><span class="s">aberta (${MESC(r.aberta)}) ${brl0(r.abertaV)}${r.pagoAberta>0&&!r.abertaPend?' · paga ✓':''}${r.fechPend>0?` · ${MESC(r.fech)} a pagar ${brl0(r.fechPend)}`:''}</span></span><span class="v">${brl(r.aPagar)}${r.disp!=null?`<br><span class="s">disp. ${brl0(r.disp)}</span>`:''}</span></button>`).join('')}
+      <div class="cartot"><div><span>Total aberto</span><b>${brl0(rs.reduce((a,[,r])=>a+r.abertaV,0))}</b></div><div><span>A pagar</span><b>${brl0(rs.reduce((a,[,r])=>a+r.aPagar,0))}</b></div><div><span>Limite disp.</span><b>${rs.some(([,r])=>r.disp!=null)?brl0(rs.reduce((a,[,r])=>a+(r.disp||0),0)):'—'}</b></div></div></section>`;
   }
 
   // Contas fixas
@@ -732,8 +755,9 @@ function txRow(l){
 function vRelatorios(){
   if(loading()) return `<div class="card"><p class="muted">Carregando…</p></div>`;
   const f=S.f, ano=String(f.ano);
-  const selTipo=`<label>Tipo<select id="f_tipo"><option value="despesa" ${f.tipo==='despesa'?'selected':''}>Despesas</option><option value="receita" ${f.tipo==='receita'?'selected':''}>Receitas</option><option value="renda" ${f.tipo==='renda'?'selected':''}>Renda média (salário e comissões)</option></select></label>`;
-  if(f.tipo==='renda') return visaoSeg()+`<section class="card"><h2>Filtros</h2><div class="filters">${selTipo}</div></section>`+vRenda();
+  const selTipo=`<label>Tipo<select id="f_tipo"><option value="despesa" ${f.tipo==='despesa'?'selected':''}>Despesas</option><option value="receita" ${f.tipo==='receita'?'selected':''}>Receitas</option></select></label>`;
+  if(f.tipo==='renda') f.tipo='receita';
+  const btnSal=`<section class="card"><button class="salbtn" data-act="abrirSalario">${icone('receitas')}<span><b>💰 Salário médio</b><small>comissões e salário − impostos − despesas da empresa, mês a mês e no ano</small></span></button></section>`;
   const cat=catById(f.cat);
   const lista=filtrados();
   const total=sum(lista);
@@ -745,7 +769,7 @@ function vRelatorios(){
   const itensCat = cat?.itens ? S.itens.filter(i=>i.cat===cat.id) : [];
   const catsLista = f.tipo==='receita'?[RECEITAS]:CATS;
 
-  let h=visaoSeg()+`<section class="card"><h2>Filtros <button class="btn small" data-act="limpar">Limpar</button></h2><div class="filters">
+  let h=visaoSeg()+btnSal+`<section class="card"><h2>Filtros <button class="btn small" data-act="limpar">Limpar</button></h2><div class="filters">
     ${selTipo}
     <label>Categoria<select id="f_cat"><option value="">Todas</option>${catsLista.map(c=>`<option value="${c.id}" ${f.cat===c.id?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></label>
     <label>Subcategoria<select id="f_sub" ${cat?'':'disabled'}><option value="">Todas</option>${(cat?.subs||[]).map(s=>`<option ${f.sub===s?'selected':''}>${esc(s)}</option>`).join('')}</select></label>
@@ -811,9 +835,11 @@ function vContas(){
   const emps=empresas();
   h+=`<section class="card"><h2>Empresas (PJ) <span class="aux">controle à parte</span></h2>${emps.length?emps.map(e=>{const n=S.lancRaw.filter(l=>l.empresa===e.id).length;return `<button class="acct" data-act="editEmpresa" data-id="${e.id}"><span><span class="n">${esc(e.nome)}</span><br><span class="s">${e.cnpj?'CNPJ '+esc(e.cnpj)+' · ':''}${n} lançamento${n!==1?'s':''}</span></span><span class="v">›</span></button>`}).join(''):`<p class="empty">Cadastre sua empresa para lançar despesas e receitas do CNPJ separadas do custo pessoal.</p>`}
     <button class="btn block" data-act="novaEmpresa" style="margin-top:6px">Cadastrar empresa</button></section>`;
-  h+=`<section class="card"><h2>Cartões <span class="aux">fatura atual</span></h2>`;
-  h+= cartoes.length ? cartoes.map(c=>{const f=sum(S.lancRaw.filter(l=>l.conta===c.id&&l.tipo==='despesa'&&mesFatura(l)===M));const pct=c.limite?f/c.limite*100:0;const cls=pct>=90?'bad':pct>=70?'warn':'';const pg=pagoCartao(c,M);
-    return `<button class="acct" data-act="verFatura" data-id="${c.id}"><span><span class="n">${esc(c.nome)}</span><br><span class="s">${c.titular?esc(c.titular)+' · ':''}fecha dia ${c.fechamento||'—'} · vence dia ${c.vencimento||'—'}${pg?` · pago ${brl0(pg)} em ${MES[+M.slice(5)-1]}`:''}</span></span><span class="v">${brl(f)}${c.limite?`<br><span class="s">de ${brl0(c.limite)}</span>`:''}</span>${c.limite?`<span class="meter"><i class="${cls}" style="width:${Math.min(pct,100).toFixed(1)}%"></i></span>`:''}</button>`}).join('') : `<p class="empty">Nenhum cartão cadastrado.</p>`;
+  const rsC=cartoes.map(c=>[c,resumoCartao(c)]);
+  h+=`<section class="card"><h2>Cartões <span class="aux">toque para ver a fatura</span></h2>`;
+  h+= cartoes.length ? rsC.map(([c,r])=>{const pct=c.limite?r.usado/c.limite*100:0;const cls=pct>=90?'bad':pct>=70?'warn':'';
+    return `<button class="acct" data-act="verFatura" data-id="${c.id}"><span><span class="n">${esc(c.nome)}</span><br><span class="s">fatura aberta (${MESC(r.aberta)}): ${brl0(r.abertaV)}${r.pagoAberta>0?(r.abertaPend>0?` (já pago ${brl0(r.pagoAberta)})`:' (paga ✓)'):''}${r.fechPend>0?` · a pagar (${MESC(r.fech)}): ${brl0(r.fechPend)}`:r.fechV>0?` · ${MESC(r.fech)} paga ✓`:''}${r.futuras>0?` · parcelas futuras ${brl0(r.futuras)}`:''}</span><br><span class="s">${c.titular?esc(c.titular)+' · ':''}fecha dia ${c.fechamento||'—'} · vence dia ${c.vencimento||'—'}</span></span><span class="v">${brl(r.aPagar)}<br><span class="s">a pagar${c.limite?` · disp. ${brl0(r.disp)}`:''}</span></span>${c.limite?`<span class="meter"><i class="${cls}" style="width:${Math.min(pct,100).toFixed(1)}%"></i></span>`:''}</button>`}).join('')
+    + `<div class="cartot"><div><span>Total fatura aberta</span><b>${brl(rsC.reduce((a,[,r])=>a+r.abertaV,0))}</b></div><div><span>Total a pagar</span><b>${brl(rsC.reduce((a,[,r])=>a+r.aPagar,0))}</b></div><div><span>Limite disponível</span><b>${rsC.some(([,r])=>r.disp!=null)?brl(rsC.reduce((a,[,r])=>a+(r.disp||0),0)):'—'}</b></div></div>` : `<p class="empty">Nenhum cartão cadastrado.</p>`;
   h+=`<p class="hint">Toque no cartão para ver a fatura, lançar os itens dela e pagar. Compras depois do dia de fechamento entram na fatura do mês seguinte.</p>
     <button class="btn block" data-act="novaConta" data-tipo="cartao" style="margin-top:6px">Adicionar cartão</button></section>`;
   h+=`<section class="card"><h2>Categorias <span class="aux">toque para editar</span></h2><div class="catlist">${[...CATS,RECEITAS].map(c=>`<button class="catrow" data-act="editCat" data-cat="${c.id}">${icone(c.id)}<span><b>${esc(c.nome)}</b><small>${c.subs.length} subcategorias${c.custom?' · criada por vocês':''}</small></span><span class="go">›</span></button>`).join('')}</div>
@@ -855,7 +881,8 @@ function vAjustes(){
     <button class="btn block" data-act="tetos">${tt.length?'Alterar tetos':'Definir tetos'}</button></section>`;
 
   if(podeLancar()) h+=`<section class="card"><h2>Recomeçar o controle</h2><p class="muted" style="margin:0 0 12px">Para começar do zero a partir de uma data (ex.: apagar novembro e começar em 1º de dezembro), com o saldo de cada conta nesse dia. Baixa um backup antes.</p><button class="btn block" data-act="recomecar">Recomeçar a partir de uma data</button></section>`;
-  h+=`<section class="card"><h2>Backup</h2><p class="muted" style="margin:0 0 12px">Baixe uma cópia de todos os lançamentos, contas, veículos, filhos e categorias. Guarde no Drive ou no e-mail. Se precisar, restaure por aqui.</p>
+  h+=`<section class="card"><h2>Backup</h2><p class="muted" style="margin:0 0 12px">Baixe uma cópia de todos os lançamentos, contas, cartões, empresas, veículos, filhos e categorias. Guarde no Drive ou no e-mail. Se precisar, restaure por aqui.</p>
+    <p class="hint" style="margin:-6px 0 10px">Último backup neste aparelho: <b>${lsGet('cf_ultbackup')?lsGet('cf_ultbackup').split('-').reverse().join('/'):'nunca'}</b></p>
     <div class="btnrow"><button class="btn" data-act="backup">Baixar backup</button>${podeLancar()?'<button class="btn" data-act="restaurar">Restaurar backup</button>':''}</div>
     <input type="file" id="bk_file" accept=".json,application/json" hidden></section>`;
   return h;
@@ -950,6 +977,7 @@ function formLanc(l,preset){
       <label class="field"><span>Descrição curta (aparece na lista)</span><input type="text" id="l_desc" maxlength="80" placeholder="Ex.: troca de óleo, mensalidade" value="${esc(d.desc||'')}"></label>
       <div class="field" id="w_nat"><span>Tipo de gasto</span><div class="seg" id="s_nat"><button data-v="fixa">Fixo</button><button data-v="variavel">Variável</button></div></div>
     </div></details>
+    ${!novo&&d.grupo&&S.lancRaw.some(x=>x.grupo===d.grupo&&x.data>d.data)?`<div class="field" id="w_esc"><span>${d.parcelas?'Parcela':'Lançamento que se repete'} — aplicar a alteração em</span><div class="seg" id="s_esc"><button data-v="uma">Só nesta</button><button data-v="prox">Nesta e nas próximas (${S.lancRaw.filter(x=>x.grupo===d.grupo&&x.data>d.data).length})</button></div></div>`:''}
     <button class="btn primary block" id="l_save">${novo?'Salvar lançamento':'Salvar alterações'}</button>
     ${novo?'':`<div class="btnrow"><button class="btn danger" id="l_del">Excluir</button>${d.grupo?'<button class="btn danger" id="l_delg">Excluir esta e as próximas</button>':''}</div>`}`,
   el=>{
@@ -962,6 +990,7 @@ function formLanc(l,preset){
     seg('#s_nat',d.natureza,v=>{d.natureza=v;natTocada=true});
     seg('#s_pag',d.pag,v=>{d.pag=v;pagUI()});
     if(d.pag==='credito'&&contaById(d.conta)) q('#l_cartao').value=d.conta;
+    let escopo='uma'; if(q('#s_esc')) seg('#s_esc','uma',v=>{escopo=v});
     if(!novo){q('#w_rep').hidden=true}
     // contas sugeridas primeiro: as da empresa escolhida (ou as pessoais)
     const ordem=lista=>[...lista].sort((a,b)=>((a.empresa||'')===(d.empresa||'')?0:1)-((b.empresa||'')===(d.empresa||'')?0:1));
@@ -1084,7 +1113,21 @@ function formLanc(l,preset){
       }
       const btn=q('#l_save'); btn.disabled=true; btn.textContent='Salvando…';
       try{
-        if(!novo){const {id,...resto}=l; await db.doc('lanc/'+id).set({...resto,...base,editadoPor:S.uid||'',editado:Date.now()})}
+        if(!novo){const {id,...resto}=l;
+          // parcela/repetição: mantém a identificação "(3/10)" da parcela
+          const sufixo=t=>(String(t||'').match(/\s\(\d+\/\d+\)$/)||[''])[0], semSuf=t=>String(t||'').replace(/\s\(\d+\/\d+\)$/,'');
+          const base1={...base}; if(l.parcelas) base1.desc=semSuf(base.desc||base.sub)+sufixo(l.desc);
+          await db.doc('lanc/'+id).set({...resto,...base1,editadoPor:S.uid||'',editado:Date.now()});
+          if(escopo==='prox'){
+            const meses=(a,b)=>(+b.slice(0,4)-+a.slice(0,4))*12+(+b.slice(5,7)-+a.slice(5,7));
+            const prox=S.lancRaw.filter(x=>x.grupo===l.grupo&&x.data>l.data&&x.id!==l.id);
+            for(const x of prox){const k=meses(l.data,x.data);const {id:xid,...xr}=x;
+              const nx={...xr,...base,data:addMesData(base.data,k),fatura:base.fatura?addMes(base.fatura,k):'',
+                desc:l.parcelas?semSuf(base.desc||base.sub)+sufixo(x.desc):base.desc,editadoPor:S.uid||'',editado:Date.now()};
+              await db.doc('lanc/'+xid).set(nx)}
+            S.msgEdicao=`Alterado nesta e em mais ${prox.length}`;
+          }
+        }
         else{
           const n=(base.pag==='credito'&&!q('#w_cred').hidden)?Math.min(24,+q('#l_parc').value||1):1;
           const rr=n>1?0:(+q('#l_rep').value||0), vz=rr?Math.max(2,Math.min(60,+q('#l_vezes').value||2)):1;
@@ -1098,7 +1141,7 @@ function formLanc(l,preset){
           }
         }
         if(base.pag)lsSet('cf_ultpag',base.pag);
-        fechar(); toast(novo?(d.tipo==='transf'?'Transferência salva':'Lançamento salvo'):'Alterações salvas');
+        fechar(); toast(novo?(d.tipo==='transf'?'Transferência salva':'Lançamento salvo'):(S.msgEdicao||'Alterações salvas')); S.msgEdicao='';
       }catch(e){btn.disabled=false;btn.textContent='Salvar';erroEscrita(e)}
     };
     const del=q('#l_del');
@@ -1242,6 +1285,95 @@ function formItensFatura(c,comp){
   });
 }
 
+/* ---------- Salário médio (tela própria) ----------
+   Entradas escolhidas (salário, comissões, receitas da empresa) − impostos − despesas da
+   empresa = líquido. Média por mês no período escolhido, contando os meses sem entrada. */
+const SAL_PADRAO={subs:['Salário','Comissões','Salário e comissões','13º e férias'],pj:true,impostos:true,despPJ:true,periodo:'ano'};
+function salCfg(){try{return {...SAL_PADRAO,...JSON.parse(lsGet('cf_salario')||lsGet('cf_renda')||'{}')}}catch(e){return {...SAL_PADRAO}}}
+function salSet(c){lsSet('cf_salario',JSON.stringify(c))}
+// despesas da empresa que reduzem o que sobra para você (impostos à parte; pró-labore é você recebendo, não entra)
+const ehDespPJ = l => l.tipo==='despesa' && !!l.empresa && l.cat!=='pj_impostos' && !/pr[oó]-?labore/i.test(l.sub||'');
+function mesesSalario(cfg,ano){
+  const hojeM=hojeISO().slice(0,7);
+  if(cfg.periodo==='ano'){const fim=ano<hojeM.slice(0,4)?`${ano}-12`:ano===hojeM.slice(0,4)?hojeM:null;if(!fim)return [];
+    return Array.from({length:+fim.slice(5)},(_,i)=>`${ano}-${pad(i+1)}`)}
+  const n={u3:3,u6:6,u12:12}[cfg.periodo]||12;
+  return Array.from({length:n},(_,i)=>addMes(hojeM,i-n+1));
+}
+function dadosSalario(cfg,ano){
+  const base=S.lancRaw.filter(visivel);
+  const entra=l=>l.tipo==='receita'&&(l.empresa?cfg.pj:(l.cat==='receitas'&&cfg.subs.includes(l.sub)));
+  let meses=mesesSalario(cfg,ano).map(ym=>{
+    const doM=base.filter(l=>l.data.slice(0,7)===ym);
+    const rs=doM.filter(entra), b=sum(rs);
+    const im=cfg.impostos?sum(doM.filter(ehImposto)):0, dp=cfg.despPJ?sum(doM.filter(ehDespPJ)):0;
+    return {ym,bruto:b,imp:im,desp:dp,liq:Math.round((b-im-dp)*100)/100,rs};
+  });
+  // no "ano", começa no primeiro mês com movimento (antes disso você ainda não usava o app)
+  if(cfg.periodo==='ano'){const i=meses.findIndex(m=>m.bruto||m.imp||m.desp);meses=i<0?[]:meses.slice(i)}
+  const n=meses.length||1, T=k=>Math.round(meses.reduce((a,m)=>a+m[k],0)*100)/100;
+  const ult3=meses.slice(-3);
+  return {meses,n,bruto:T('bruto'),imp:T('imp'),desp:T('desp'),liq:T('liq'),media:T('liq')/n,mediaBruta:T('bruto')/n,
+    media3:ult3.length?ult3.reduce((a,m)=>a+m.liq,0)/ult3.length:0,n3:ult3.length,
+    porOrigem:agrupa(meses.flatMap(m=>m.rs),l=>l.empresa?`${nomeEmpresa(l.empresa)} · ${l.sub}`:l.sub)};
+}
+function vSalario(){
+  if(loading()) return `<div class="card"><p class="muted">Carregando…</p></div>`;
+  const cfg=salCfg(), ano=String(S.salAno||hojeISO().slice(0,4)), R=dadosSalario(cfg,ano);
+  const subsPessoais=[...new Set([...RECEITAS.subs,...S.lancRaw.filter(l=>l.tipo==='receita'&&!l.empresa&&l.cat==='receitas').map(l=>l.sub)])];
+  const temPJ=empresas().length>0;
+  const chip=(act,on,t,sm,v)=>`<button class="chip ${on?'on':''}" data-act="${act}"${v!==undefined?` data-v="${esc(v)}"`:''}><b>${esc(t)}</b>${sm?`<small>${esc(sm)}</small>`:''}</button>`;
+  let h=`<div class="btnrow" style="margin:4px 0 10px"><button class="btn small" data-act="tab" data-tab="${S.salVolta||'inicio'}">‹ Voltar</button></div>
+    <section class="greet"><h1>💰 Salário médio</h1><p>Quanto sobra por mês do salário e das comissões, já tirando impostos${cfg.despPJ?' e despesas da empresa':''}.</p></section>
+    <section class="card"><h2>Período</h2>
+      <div class="seg" style="margin-bottom:10px">${[['ano','Ano'],['u3','3 meses'],['u6','6 meses'],['u12','12 meses']].map(([v,t])=>`<button class="${cfg.periodo===v?'on':''}" data-act="salPer" data-v="${v}">${t}</button>`).join('')}</div>
+      ${cfg.periodo==='ano'?`<div class="btnrow" style="justify-content:center;align-items:center"><button class="btn small" data-act="salAno" data-v="-1">‹</button><b style="min-width:70px;text-align:center">${ano}</b><button class="btn small" data-act="salAno" data-v="1">›</button></div>`:`<p class="hint" style="margin:0">Últimos ${({u3:3,u6:6,u12:12})[cfg.periodo]} meses, até o mês atual.</p>`}
+    </section>
+    <section class="card"><h2>O que entra</h2><div class="chips sel">
+      ${subsPessoais.map(sb=>chip('salSub',cfg.subs.includes(sb),sb,'',sb)).join('')}
+      ${temPJ?chip('salPJ',cfg.pj,'Receitas da empresa','comissões no CNPJ'):''}</div>
+      <h2 style="margin-top:12px">O que sai</h2><div class="chips sel">
+      ${chip('salImp',cfg.impostos,'Impostos','DAS, ISS, IR…')}
+      ${temPJ?chip('salDesp',cfg.despPJ,'Despesas da empresa','contador, tarifas, veículo…'):''}</div>
+      <p class="hint">Toque para incluir ou tirar. Fica salvo neste aparelho.</p></section>`;
+  if(!R.meses.length) return h+`<section class="card"><p class="empty">Nenhuma entrada no período. Lance o salário e as comissões como Receita (ou como receita da empresa) e os impostos como despesa da empresa › Impostos.</p></section>`;
+  const m0=R.meses[0].ym, m1=R.meses[R.meses.length-1].ym, mx=Math.max(...R.meses.map(m=>Math.max(m.liq,0)),1);
+  h+=`<section class="card"><h2>Resultado <span class="aux">${MESC(m0)} a ${MESC(m1)}</span></h2>
+    <span class="label">Média líquida por mês</span><div style="font-size:30px;font-weight:800;letter-spacing:-.02em;margin:2px 0 10px">${brl0(R.media)}</div>
+    <div class="cartot" style="grid-template-columns:1fr 1fr;margin-top:0"><div><span>Últimos ${R.n3} ${R.n3>1?'meses':'mês'} (média)</span><b>${brl0(R.media3)}</b></div><div><span>Média bruta por mês</span><b>${brl0(R.mediaBruta)}</b></div></div>
+    <div class="rows" style="margin-top:10px">
+      <div class="row"><span class="n">Bruto no período</span><span class="v">${brl(R.bruto)}</span></div>
+      ${cfg.impostos?`<div class="row"><span class="n">− Impostos</span><span class="v">${brl(R.imp)}${R.bruto>0?` · ${(R.imp/R.bruto*100).toFixed(1)}%`:''}</span></div>`:''}
+      ${cfg.despPJ&&temPJ?`<div class="row"><span class="n">− Despesas da empresa</span><span class="v">${brl(R.desp)}${R.bruto>0?` · ${(R.desp/R.bruto*100).toFixed(1)}%`:''}</span></div>`:''}
+      <div class="row"><span class="n"><b>= Líquido no período</b></span><span class="v"><b>${brl(R.liq)}</b></span></div>
+      ${cfg.periodo==='ano'?`<div class="row"><span class="n">Projeção do ano (média × 12)</span><span class="v">${brl0(R.media*12)}</span></div>`:''}
+    </div>
+    <p class="hint">Média de ${R.n} ${R.n>1?'meses':'mês'}, contando também os meses sem entrada — comissão varia, então isso dá o número mais realista.</p></section>
+    <section class="card"><h2>Mês a mês</h2>
+    <table class="renda"><tr><th>Mês</th><th>Bruto</th><th>Saídas</th><th>Líquido</th></tr>
+    ${R.meses.map(m=>`<tr><td>${MESC(m.ym)}</td><td>${brl0(m.bruto)}</td><td>${m.imp+m.desp?'−'+brl0(m.imp+m.desp):'—'}</td><td><b>${brl0(m.liq)}</b><span class="bar" style="display:block;margin-top:3px"><i style="width:${(Math.max(m.liq,0)/mx*100).toFixed(1)}%"></i></span></td></tr>`).join('')}
+    <tr class="tot"><td>Total</td><td>${brl0(R.bruto)}</td><td>${R.imp+R.desp?'−'+brl0(R.imp+R.desp):'—'}</td><td>${brl0(R.liq)}</td></tr></table></section>`;
+  if(R.porOrigem.length){const mo=R.porOrigem[0][1];
+    h+=`<section class="card"><h2>De onde veio</h2><div class="rows">${R.porOrigem.map(([k,v])=>`<div class="row"><span class="n">${esc(k)}</span><span class="v">${brl(v)}</span><span class="bar"><i style="width:${(v/mo*100).toFixed(1)}%"></i></span><span class="sub">${R.bruto?(v/R.bruto*100).toFixed(0):0}%</span></div>`).join('')}</div></section>`;}
+  return h;
+}
+
+/* ---------- Cartões: fatura aberta, em aberto e limite disponível ---------- */
+function resumoCartao(c){
+  const aberta=compAberta(c), abertaV=faturaDe(c,aberta);
+  // a fatura fechada que ainda vai vencer (ou venceu há pouco) e o que já foi pago dela
+  const fech=addMes(aberta,-1), fechV=faturaDe(c,fech), P=periodoFatura(c,fech);
+  const pagoFech=sum(S.lancRaw.filter(l=>l.tipo==='transf'&&l.destino===c.id&&(l.fatura?l.fatura===fech:(l.data>P.fecha&&l.data<=addDia(P.fecha,40)))));
+  const fechPend=Math.max(0,Math.round((fechV-pagoFech)*100)/100);
+  // compromisso no limite: fechada não paga + aberta + parcelas futuras
+  const futuras=sum(S.lancRaw.filter(l=>l.conta===c.id&&l.tipo==='despesa'&&mesFatura(l)>aberta));
+  // pagamento adiantado da fatura aberta (feito pelo botão Pagar fatura dela)
+  const pagoAberta=sum(S.lancRaw.filter(l=>l.tipo==='transf'&&l.destino===c.id&&l.fatura===aberta));
+  const abertaPend=Math.max(0,Math.round((abertaV-pagoAberta)*100)/100);
+  const usado=Math.round((fechPend+abertaPend+futuras)*100)/100;
+  return {aberta,abertaV,abertaPend,pagoAberta,fech,fechV,fechPend,pagoFech,futuras,usado,aPagar:Math.round((fechPend+abertaPend)*100)/100,disp:c.limite?Math.round((c.limite-usado)*100)/100:null};
+}
+
 function formConta(c,tipo){
   const novo=!c; const d=c?{...c}:{tipo,nome:'',titular:'',saldo:0,limite:0,fechamento:'',vencimento:'',empresa:''};
   const banco=d.tipo==='banco'||d.tipo==='carteira', cart=d.tipo==='carteira';
@@ -1298,7 +1430,13 @@ function formConta(c,tipo){
 
 /* ---------- Aba Empresa (PJ) ---------- */
 function vEmpresa(){
-  const emps=empresas(); if(!emps.length) return '';
+  const emps=empresas();
+  if(!emps.length) return `<section class="greet"><h1>${icone('empresa')} Empresa (PJ)</h1><p>Controle paralelo do seu CNPJ: receitas, impostos e despesas da empresa ficam aqui e <b>não entram no seu custo pessoal</b>.</p></section>
+    <section class="card"><h2>Como funciona</h2><div class="rows">
+      <div class="row"><span class="n">1. Cadastre a empresa (nome e CNPJ)</span></div>
+      <div class="row"><span class="n">2. Em Cadastros › Bancos, marque a conta do CNPJ como da empresa</span></div>
+      <div class="row"><span class="n">3. Ao lançar, escolha "De quem é: [empresa]"</span></div></div>
+      ${podeLancar()?'<button class="btn primary block" data-act="novaEmpresa" style="margin-top:12px">Cadastrar empresa</button>':''}</section>`;
   if(!empresaById(S.pjSel)) S.pjSel=emps[0].id;
   const E=empresaById(S.pjSel), M=S.mes, nomeMes=MES_LONGO[+M.slice(5)-1], ano=M.slice(0,4);
   const doE=S.lancRaw.filter(l=>l.empresa===E.id);
@@ -1315,9 +1453,11 @@ function vEmpresa(){
       <div><span class="label">Receitas</span><b>${brl0(tR)}</b></div>
       <div><span class="label">Despesas</span><b>${brl0(tD)}</b></div>
       <div><span class="label">Resultado</span><b class="${res>=0?'down':'up'}">${brl0(res)}</b></div></div>
-    <div class="rows" style="margin-top:8px"><div class="row"><span class="n">Impostos no mês</span><span class="v">${brl(imp)}${tR>0?` · ${(imp/tR*100).toFixed(1)}% da receita`:''}</span></div>
+    <div class="rows" style="margin-top:8px"><div class="row"><span class="n">Impostos</span><span class="v">${brl(imp)}${tR>0?` · ${(imp/tR*100).toFixed(1)}% da receita`:''}</span></div>
     <div class="row"><span class="n">Retiradas para a pessoa física</span><span class="v">${brl(retirMes)}</span></div></div>
-    ${podeLancar()?`<div class="btnrow" style="margin-top:10px"><button class="btn primary" data-act="lancPJ" data-tipo="despesa">+ Despesa da empresa</button><button class="btn" data-act="lancPJ" data-tipo="receita">+ Receita</button></div>`:''}</section>`;
+    ${podeLancar()?`<div class="btnrow" style="margin-top:10px"><button class="btn primary" data-act="lancPJ" data-tipo="despesa">+ Despesa da empresa</button><button class="btn" data-act="lancPJ" data-tipo="receita">+ Receita</button></div>`:''}</section>
+    <section class="card"><button class="salbtn" data-act="abrirSalario">${icone('receitas')}<span><b>💰 Salário médio</b><small>comissões e salário − impostos − despesas da empresa</small></span></button></section>
+    ${emps.length===1&&podeLancar()?'<div class="btnrow"><button class="btn small" data-act="novaEmpresa">+ Outra empresa</button></div>':''}`;
   h+=`<section class="card"><h2>Contas da empresa <span class="aux">${brl(somaSaldos(contasE))}</span></h2>${contasE.length?contasE.map(c=>`<button class="acct" data-act="editConta" data-id="${c.id}"><span><span class="n">${esc(c.nome)}</span><br><span class="s">saldo calculado hoje</span></span><span class="v">${brl(saldoConta(c))}</span></button>`).join(''):`<p class="empty">Nenhuma conta ligada à empresa. Em Cadastros › Bancos, abra a conta do CNPJ e marque "Conta de: ${esc(E.nome)}".</p>`}
     ${podeLancar()&&contasE.length?`<button class="btn block" data-act="transferir" style="margin-top:8px">Transferir para a conta pessoal</button>`:''}</section>`;
   if(desp.length){
@@ -1641,7 +1781,7 @@ function formCat(id){
 function baixarBackup(){
   const limpa=a=>a.map(x=>({...x}));
   const o={app:'soma',versao:1,familia:S.familiaNome||'',gerado:new Date().toISOString(),lanc:limpa(S.lancRaw),contas:limpa(S.contas),itens:limpa(S.itens),tetos:S.tetos||{},categorias:S.catcfg||{},empresas:S.empresas||[]};
-  try{const u=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=`soma-backup-${hojeISO()}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Backup baixado')}
+  try{const u=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));const a=document.createElement('a');a.href=u;a.download=`soma-backup-${hojeISO()}.json`;lsSet('cf_ultbackup',hojeISO());document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Backup baixado')}
   catch(e){toast('Não foi possível baixar aqui.')}
 }
 async function lerBackup(f){
@@ -1689,6 +1829,7 @@ $view.addEventListener('change',e=>{
   if(k==='cat'){S.f.sub='';S.f.item=''}
   render();
 });
+document.getElementById('olho').addEventListener('click',()=>{S.oculto=!S.oculto;lsSet('cf_oculto',S.oculto?'1':'0');render();toast(S.oculto?'Valores ocultos':'Valores visíveis')});
 $view.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]'); if(!b)return;
   const a=b.dataset.act, id=b.dataset.id;
@@ -1739,7 +1880,14 @@ $view.addEventListener('click',e=>{
   if(a==='trocaFam'){lsSet('cf_fam',id);entrar(auth.currentUser)}
   if(a==='editCat') formCat(b.dataset.cat);
   if(a==='novaCat') formCat(null);
-  if(a==='backup') baixarBackup();
+  if(a==='backup'){baixarBackup();setTimeout(render,300)}
+  if(a==='abrirSalario'){if(S.tab!=='salario')S.salVolta=S.tab;S.tab='salario';render();scrollTo(0,0)}
+  if(a==='salPer'||a==='salSub'||a==='salPJ'||a==='salImp'||a==='salDesp'){const c=salCfg();
+    if(a==='salPer') c.periodo=b.dataset.v;
+    if(a==='salSub'){const v=b.dataset.v;c.subs=c.subs.includes(v)?c.subs.filter(x=>x!==v):[...c.subs,v]}
+    if(a==='salPJ') c.pj=!c.pj; if(a==='salImp') c.impostos=!c.impostos; if(a==='salDesp') c.despPJ=!c.despPJ;
+    salSet(c); render()}
+  if(a==='salAno'){S.salAno=String(+(S.salAno||hojeISO().slice(0,4))+ +b.dataset.v);render()}
   if(a==='restaurar') document.getElementById('bk_file')?.click();
   if(a==='tab'){S.tab=b.dataset.tab;lsSet('cf_tab',S.tab);render();scrollTo(0,0)}
 });
