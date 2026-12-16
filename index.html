@@ -203,6 +203,17 @@ nav.tabs button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-
 nav.tabs button.on{color:var(--accent)}
 nav.tabs button.add span.plus{width:52px;height:52px;border-radius:16px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:30px;line-height:1;margin-top:-22px;box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 40%,transparent)}
 
+.pw-bg{z-index:70!important;align-items:center!important}.pw-bg .sheet{border-radius:18px;max-width:420px;margin:16px}
+.stot{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:12px 14px;margin-bottom:10px}.stot span{display:block;font-size:11px;color:var(--muted)}.stot b{font-size:15px;font-family:var(--f-display)}
+.stiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (min-width:640px){.stiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.stile{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:14px;padding:12px;text-align:left;display:grid;gap:2px;min-width:0;box-shadow:var(--shadow);color:inherit}
+.stile .st-k{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.stile .st-n{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stile b{font-family:var(--f-display);font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stile small{font-size:11.5px;color:var(--muted)}
+.stile.warn{border-color:var(--warn)}.stile.bad{border-color:var(--bad)}
+b.neg{color:var(--bad)}
 .sheet-bg{position:fixed;inset:0;z-index:40;background:rgba(10,18,16,.45);display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--surface);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px max(16px,env(safe-area-inset-left,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));display:grid;gap:12px}
 .sheet h3{font-family:var(--f-display);font-size:20px;margin:0;display:flex;justify-content:space-between;align-items:center}
@@ -653,7 +664,10 @@ function vInicio(){
   const desp=S.lanc.filter(l=>l.tipo==='despesa');
   const doMes=desp.filter(l=>l.data.slice(0,7)===M);
   const gastos=doMes.filter(l=>!ehGuarda(l)), guard=doMes.filter(ehGuarda);
-  const tG=sum(gastos), tGuard=sum(guard), tR=sum(S.lanc.filter(l=>l.tipo==='receita'&&l.data.slice(0,7)===M));
+  const tG=sum(gastos), tGuard=sum(guard);
+  // entradas do mês: receitas pessoais + retiradas da empresa (transferência de conta PJ para conta pessoal)
+  const retirPF=sum(S.lancRaw.filter(l=>l.tipo==='transf'&&l.data.slice(0,7)===M&&contaById(l.origem)?.empresa&&!contaById(l.destino)?.empresa&&contaById(l.destino)?.tipo!=='cartao'));
+  const tR=Math.round((sum(S.lanc.filter(l=>l.tipo==='receita'&&l.data.slice(0,7)===M))+retirPF)*100)/100;
   // só compara com o mês anterior se o app já tinha lançamentos desde o começo dele
   const primeiraData=S.lanc.reduce((a,l)=>!a||l.data<a?l.data:a,'');
   const temHist=!!primeiraData&&primeiraData<=P+'-01';
@@ -668,21 +682,9 @@ function vInicio(){
   const primeiro=meuNome();
   const hoje=hojeISO(), atual=M===hoje.slice(0,7), dia=+hoje.slice(8,10), dim=diasNoMes(+M.slice(0,4),+M.slice(5));
 
-  // Frase-resumo
-  let frase;
-  if(!doMes.length) frase=`Nenhuma despesa lançada em ${nomeMes} ainda. Toque no <b>+</b> para começar.`;
-  else{
-    const quem=S.visao==='todos'?(membrosVisao().length>1?'vocês':'você'):S.visao===S.uid?'você':esc(nomePessoa(S.visao));
-    const pl=quem==='vocês';
-    frase=`${atual?`Até hoje, em ${nomeMes},`:`Em ${nomeMes},`} ${quem} ${pl?'gastaram':'gastou'} <b>${brl0(tG)}</b>`;
-    // mês atual: compara com o mesmo período do mês anterior (até o mesmo dia), não com o mês inteiro
-    const base=atual?sum(desp.filter(l=>l.data.slice(0,7)===P&&+l.data.slice(8,10)<=dia&&!ehGuarda(l))):tPrev;
-    const mp=MES_LONGO[+P.slice(5)-1];
-    if(temHist&&base>0){const p=(tG-base)/base*100, ref=atual?`no mesmo período de ${mp}`:`em ${mp}`;
-      frase+= Math.abs(p)<3?`, praticamente o mesmo que ${ref}.`:`, <b class="${p>0?'up':'down'}">${Math.abs(p).toFixed(0)}% ${p>0?'a mais':'a menos'}</b> que ${ref}.`}
-    else frase+='.';
-    if(tR>0) frase+= sobra>=0?` Das receitas do mês, sobram <b class="down">${brl0(sobra)}</b>.`:` As saídas passaram as receitas do mês em <b class="up">${brl0(-sobra)}</b>.`;
-  }
+  // Saudação: só a data, sem comparações
+  const dS=new Date(), diaSem=dS.toLocaleDateString('pt-BR',{weekday:'long'});
+  const frase=atual?`${diaSem[0].toUpperCase()+diaSem.slice(1)}, ${dia} de ${nomeMes}.`:`Resumo de ${nomeMes} de ${M.slice(0,4)}.`;
   let h=visaoSeg()+`<section class="greet"><h1>${saud}${primeiro?', '+esc(primeiro):''}</h1><p>${frase}</p></section>`;
   if(!S.lanc.length && !S.contas.length) h+=setupCard();
   const bancos=contasSaldo(), cartoes=S.contas.filter(c=>c.tipo==='cartao');
@@ -702,9 +704,7 @@ function vInicio(){
     const ub=lsGet('cf_ultbackup');
     if(podeLancar()&&S.lancRaw.length>=10&&(!ub||(Date.now()-new Date(ub+'T12:00:00'))/864e5>30)) al.push({n:'warn',ic:'reserva',t:ub?'Faz mais de 30 dias do último backup':'Você ainda não fez backup',s:'Toque para baixar uma cópia de tudo neste aparelho',act:'backup'});
     if(atras.length>3) al.push({n:'warn',ic:'outros',t:`Mais ${atras.length-3} contas fixas pendentes`,s:'Veja a lista de contas fixas abaixo',act:'scrollFixas'});
-    if(dia>=10&&gastos.length){const proj=fx+vr/dia*dim;
-      if(temHist&&tPrev>0&&proj>tPrev*1.1) al.push({n:'warn',ic:'investimentos',t:`No ritmo atual, ${nomeMes} fecha em ${brl0(proj)}`,s:`${((proj/tPrev-1)*100).toFixed(0)}% acima de ${MES_LONGO[+P.slice(5)-1]} (${brl0(tPrev)})`,act:'verMes'});
-      else if(tR>0&&proj+tGuardT>tR) al.push({n:'bad',ic:'investimentos',t:'No ritmo atual, os gastos passam a renda',s:`Projeção de ${brl0(proj+tGuardT)} para ${brl0(tR)} de receitas`,act:'verMes'});}
+    if(podeLancar()&&lembAtrasado()) al.push({n:'warn',ic:'outros',t:'Você ainda não lançou nada hoje',s:'Toque para lançar as despesas do dia',act:'lancar'});
     al.sort((a,b)=>(b.n==='bad')-(a.n==='bad'));
     const extra=al.length-3, vis=S.verAlertas?al:al.slice(0,3);
     if(al.length) h+=`<section class="alerts" aria-label="Alertas">${vis.map(a=>`<button class="alert ${a.n}" data-act="${a.act}"${a.id?` data-id="${a.id}"`:''}${a.cat?` data-cat="${a.cat}"`:''}${a.key?` data-key="${esc(a.key)}"`:''}><span class="ic"><svg viewBox="0 0 24 24">${ICO[a.ic]||ICO.outros}</svg></span><span class="at"><b>${esc(a.t)}</b><small>${esc(a.s)}</small></span><span class="go">›</span></button>`).join('')}${extra>0?`<button class="lnk" data-act="maisAlertas">${S.verAlertas?'Mostrar menos':`Ver mais ${extra} alerta${extra>1?'s':''}`}</button>`:''}</section>`;
@@ -740,19 +740,8 @@ function vInicio(){
       </div></section>`;
   }
 
-  // Saldo e faturas
-  const fat=c=>sum(S.lancRaw.filter(l=>l.conta===c.id&&l.tipo==='despesa'&&mesFatura(l)===M));
-  if(bancos.length||cartoes.length){
-    const cc=correntesDe(''), iv=investDe('');
-    h+=`<section class="mini">
-      <button class="card mcard" data-act="tab" data-tab="contas"><span class="label">Conta corrente</span><b>${brl0(somaSaldos(cc))}</b><small>${cc.length} conta${cc.length!==1?'s':''}${carteiras().length?' + carteira':''}</small></button>
-      <button class="card mcard" data-act="tab" data-tab="contas"><span class="label">Investimentos</span><b>${brl0(somaSaldos(iv))}</b><small>${iv.length?iv.length+' aplicaç'+(iv.length!==1?'ões':'ão'):'cadastre em Cadastros'}</small></button></section>`;
-  }
-  if(cartoes.length&&atual){
-    const rs=cartoes.map(c=>[c,resumoCartao(c)]);
-    h+=`<section class="card"><h2>Cartões <span class="aux">toque para ver a fatura</span></h2>${rs.map(([c,r])=>`<button class="acct" data-act="verFatura" data-id="${c.id}"><span><span class="n">${esc(c.nome)}</span><br><span class="s">aberta (${MESC(r.aberta)}) ${brl0(r.abertaV)}${r.pagoAberta>0&&!r.abertaPend?' · paga ✓':''}${r.fechPend>0?` · ${MESC(r.fech)} a pagar ${brl0(r.fechPend)}`:''}</span></span><span class="v">${brl(r.aPagar)}${r.disp!=null?`<br><span class="s">disp. ${brl0(r.disp)}</span>`:''}</span></button>`).join('')}
-      <div class="cartot"><div><span>Total aberto</span><b>${brl0(rs.reduce((a,[,r])=>a+r.abertaV,0))}</b></div><div><span>A pagar</span><b>${brl0(rs.reduce((a,[,r])=>a+r.aPagar,0))}</b></div><div><span>Limite disp.</span><b>${rs.some(([,r])=>r.disp!=null)?brl0(rs.reduce((a,[,r])=>a+(r.disp||0),0)):'—'}</b></div></div></section>`;
-  }
+  // Saldos: cada conta, carteira e cartão
+  h+=painelSaldos('');
 
   // Contas fixas
   if(fixas.length){
@@ -922,7 +911,7 @@ function vContas(){
     + `<div class="cartot"><div><span>Total fatura aberta</span><b>${brl(rsC.reduce((a,[,r])=>a+r.abertaV,0))}</b></div><div><span>Total a pagar</span><b>${brl(rsC.reduce((a,[,r])=>a+r.aPagar,0))}</b></div><div><span>Limite disponível</span><b>${rsC.some(([,r])=>r.disp!=null)?brl(rsC.reduce((a,[,r])=>a+(r.disp||0),0)):'—'}</b></div></div>` : `<p class="empty">Nenhum cartão cadastrado.</p>`;
   h+=`<p class="hint">Toque no cartão para ver a fatura, lançar os itens dela e pagar. Compras depois do dia de fechamento entram na fatura do mês seguinte.</p>
     <button class="btn block" data-act="novaConta" data-tipo="cartao" style="margin-top:6px">Adicionar cartão</button></section>`;
-  h+=`<section class="card"><h2>${pjM?'Categorias da empresa':'Categorias'} <span class="aux">toque para editar</span></h2><div class="catlist">${(pjM?[...CATS_PJ,RECEITAS_PJ]:[...CATS,RECEITAS]).map(c=>`<button class="catrow" data-act="editCat" data-cat="${c.id}">${icone(c.id)}<span><b>${esc(c.nome)}</b><small>${c.subs.length} subcategorias${c.custom?' · criada por vocês':''}</small></span><span class="go">›</span></button>`).join('')}</div>
+  h+=`<section class="card"><h2>${pjM?'Categorias da empresa':'Categorias'} <span class="aux">toque para ver os lançamentos</span></h2><div class="catlist">${(pjM?[...CATS_PJ,RECEITAS_PJ]:[...CATS,RECEITAS]).map(c=>`<button class="catrow" data-act="verCatLista" data-cat="${c.id}">${icone(c.id)}<span><b>${esc(c.nome)}</b><small>${c.subs.length} subcategorias${c.custom?' · criada por vocês':''}</small></span><span class="go">›</span></button>`).join('')}</div>
     <button class="btn block" data-act="novaCat" data-pj="${pjM?'1':''}" style="margin-top:10px">Criar categoria${pjM?' da empresa':''}</button></section>`;
   return h;
 }
@@ -953,6 +942,10 @@ function vAjustes(){
   h+=`<section class="card"><h2>PIN de acesso <span class="aux">${temPin?'ativo':'desativado'}</span></h2>
     <p class="muted" style="margin:0 0 12px">${temPin?'O app pede o PIN ao abrir e depois de 5 minutos fora.':'Trave o app com 4 números, útil no celular que as crianças pegam.'} O PIN é uma trava de tela: os dados continuam protegidos pela sua conta.</p>
     <div class="btnrow"><button class="btn" data-act="pin">${temPin?'Trocar PIN':'Criar PIN'}</button>${temPin?'<button class="btn danger" data-act="pinOff">Desativar PIN</button>':''}</div></section>`;
+  {const lb=lembCfg();
+  h+=`<section class="card"><h2>Lembrete diário <span class="aux">${lb.on?'ligado · '+lb.hora:'desligado'}</span></h2>
+    <p class="muted" style="margin:0 0 10px">Um aviso por dia para lançar as despesas, antes de perder a referência de cada uma.</p>
+    <button class="btn block" data-act="lembrete">${lb.on?'Mudar horário ou desligar':'Ligar lembrete'}</button></section>`;}
 
   if(S.uid) h+=`<section class="card"><h2>Sua conta</h2><p class="muted" style="margin:0 0 12px">${ehUsuario(S_email)?'Usuário: ':''}${esc(mostrarId(S_email))}${S.isOwner?' · administrador':''}</p>${ehUsuario(S_email)?`<div class="alert warn" style="margin-bottom:12px;grid-template-columns:1fr"><span class="at"><b>Sem e-mail de recuperação</b><small>Se esquecer a senha, não dá para recuperar. Cadastre um e-mail.</small></span></div><button class="btn primary block" data-act="recup" style="margin-bottom:10px">Adicionar e-mail de recuperação</button>`:''}<div class="btnrow"><button class="btn" data-act="trocarSenha">Trocar senha</button><button class="btn danger" data-act="sair">Sair</button></div></section>`;
 
@@ -1231,15 +1224,15 @@ function formLanc(l,preset){
     };
     const del=q('#l_del');
     if(del) del.onclick=async()=>{
-      if(del.dataset.c!=='1'){del.dataset.c='1';del.textContent='Toque de novo para excluir';return}
       if(!podeSalvar())return;
+      if(!await confirmarSenha('excluir este lançamento'))return;
       try{await db.doc('lanc/'+l.id).delete();fechar();toast('Lançamento excluído')}catch(e){erroEscrita(e)}
     };
     const delg=q('#l_delg');
     if(delg) delg.onclick=async()=>{
       const grupo=S.lancRaw.filter(x=>x.grupo===l.grupo&&x.data>=l.data);
-      if(delg.dataset.c!=='1'){delg.dataset.c='1';delg.textContent=`Confirmar: excluir ${grupo.length} lançamentos`;return}
       if(!podeSalvar())return;
+      if(!await confirmarSenha(`excluir ${grupo.length} lançamentos`))return;
       try{for(const x of grupo) await db.doc('lanc/'+x.id).delete();fechar();toast(grupo.length+' lançamentos excluídos')}catch(e){erroEscrita(e)}
     };
   });
@@ -1252,8 +1245,8 @@ function formAjusteLanc(l){
     <p class="hint">Criado ao conferir o saldo com o extrato${l.obs?': '+esc(l.obs):''}. Se excluir, o saldo calculado volta a ser o de antes do ajuste.</p>
     <button class="btn danger block" id="aj_del">Excluir ajuste</button>`,el=>{
     const b=el.querySelector('#aj_del');
-    b.onclick=async()=>{if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Toque de novo para excluir';return}
-      if(!podeSalvar())return; try{await db.doc('lanc/'+l.id).delete();fechar();toast('Ajuste excluído')}catch(e){erroEscrita(e)}};
+    b.onclick=async()=>{if(!podeSalvar())return;
+      if(!await confirmarSenha('excluir este ajuste de saldo'))return; try{await db.doc('lanc/'+l.id).delete();fechar();toast('Ajuste excluído')}catch(e){erroEscrita(e)}};
   });
 }
 
@@ -1507,8 +1500,8 @@ function formConta(c,tipo){
     const del=q('#c_del');
     if(del) del.onclick=async()=>{
       const n=S.lancRaw.filter(l=>l.conta===c.id||l.origem===c.id||l.destino===c.id).length;
-      if(del.dataset.c!=='1'){del.dataset.c='1';del.textContent=n?`Excluir mesmo? ${n} lançamentos ficarão sem conta`:'Toque de novo para excluir';return}
       if(!podeSalvar())return;
+      if(!await confirmarSenha(n?`excluir ${c.nome} (${n} lançamentos ficarão sem conta)`:`excluir ${c.nome}`))return;
       try{await db.doc('contas/'+c.id).delete();fechar();toast('Excluído')}catch(e){erroEscrita(e)}
     };
   });
@@ -1535,6 +1528,7 @@ function vEmpresa(){
   let h='';
   if(emps.length>1) h+=`<div class="seg visao">${emps.map(e=>`<button class="${e.id===E.id?'on':''}" data-act="pjSel" data-id="${e.id}">${esc(e.nome)}</button>`).join('')}</div>`;
   h+=`<section class="greet"><h1>${icone('empresa')} ${esc(E.nome)}</h1><p>${E.cnpj?'CNPJ '+esc(E.cnpj)+' · ':''}Controle separado: nada daqui entra no custo pessoal.</p></section>`;
+  h+=painelSaldos(E.id);
   h+=`<section class="card"><h2>${nomeMes[0].toUpperCase()+nomeMes.slice(1)} de ${ano}</h2><div class="stats">
       <div><span class="label">Receitas</span><b>${brl0(tR)}</b></div>
       <div><span class="label">Despesas</span><b>${brl0(tD)}</b></div>
@@ -1625,7 +1619,7 @@ function formEmpresa(e){
     if(del) del.onclick=async()=>{
       const n=S.lancRaw.filter(l=>l.empresa===e.id).length, nc=S.contas.filter(c=>c.empresa===e.id).length;
       if(n||nc){toast(`Há ${n} lançamento(s) e ${nc} conta(s) desta empresa. Mude ou exclua antes.`);return}
-      if(del.dataset.c!=='1'){del.dataset.c='1';del.textContent='Toque de novo para excluir';return}
+      if(!await confirmarSenha('excluir a empresa '+e.nome))return;
       try{await db.doc('config/empresas').set({lista:empresas().filter(x=>x.id!==e.id)});fechar();toast('Empresa excluída')}catch(err){erroEscrita(err)}
     };
   });
@@ -1658,6 +1652,7 @@ function formRecomecar(){
       const antes=S.lancRaw.filter(l=>l.data<dt);
       const b=e.target;
       if(b.dataset.c!=='1'){baixarBackup();b.dataset.c='1';b.textContent=`Confirmar: apagar ${antes.length} lançamento(s)`;return}
+      if(!await confirmarSenha(`apagar ${antes.length} lançamento(s) antigos`))return;
       b.disabled=true; b.textContent='Recomeçando…';
       try{
         for(const inp of el.querySelectorAll('[data-rc]')){const c=contaById(inp.dataset.rc);if(!c)continue;const v=parseValor(inp.value);
@@ -1687,8 +1682,8 @@ function formItem(i,cat){
     };
     const del=q('#i_del');
     if(del) del.onclick=async()=>{
-      if(del.dataset.c!=='1'){del.dataset.c='1';del.textContent='Toque de novo (os lançamentos ficam como "geral")';return}
       if(!podeSalvar())return;
+      if(!await confirmarSenha(`excluir ${i.nome} (os lançamentos ficam como "geral")`))return;
       try{await db.doc('itens/'+i.id).delete();fechar();toast('Excluído')}catch(e){erroEscrita(e)}
     };
   });
@@ -1725,7 +1720,7 @@ async function liberarAcesso(){
 }
 async function removerAcesso(b){
   const em=b.dataset.em;
-  if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Confirmar';return}
+  if(!await confirmarSenha('remover o acesso de '+em))return;
   try{await db.doc('familias/'+FAM).update({emails:(ACESSO.emails||[]).filter(x=>x!==em),somenteVer:(ACESSO.somenteVer||[]).filter(x=>x!==em)});toast('Acesso removido')}catch(e){erroEscrita(e)}
 }
 async function salvarPrefs(patch){
@@ -1857,11 +1852,150 @@ function formCat(id,pjNova){
     if(del) del.onclick=async()=>{
       const n=S.lancRaw.filter(l=>l.cat===c.id).length;
       if(n){toast(`Essa categoria tem ${n} lançamentos. Mude-os de categoria antes de excluir.`);return}
-      if(del.dataset.c!=='1'){del.dataset.c='1';del.textContent='Toque de novo para excluir';return}
+      if(!await confirmarSenha('excluir a categoria '+c.nome))return;
       const cfg={...S.catcfg,extras:(S.catcfg.extras||[]).filter(x=>x.id!==c.id),extrasPJ:(S.catcfg.extrasPJ||[]).filter(x=>x.id!==c.id)}; if(cfg.subs){cfg.subs={...cfg.subs};delete cfg.subs[c.id]}
       try{await db.doc('config/categorias').set(cfg);fechar();toast('Categoria excluída')}catch(e){erroEscrita(e)}
     };
   });
+}
+
+
+/* ---------- Senha para excluir ----------
+   Toda exclusão pede a senha da conta (vale por 5 minutos, para excluir vários em seguida). */
+let senhaOkAte=0;
+function confirmarSenha(acao){
+  if(Date.now()<senhaOkAte) return Promise.resolve(true);
+  return new Promise(res=>{
+    let root=document.getElementById('pwdRoot');
+    if(!root){root=document.createElement('div');root.id='pwdRoot';document.body.appendChild(root)}
+    root.innerHTML=`<div class="sheet-bg pw-bg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pw_t">
+      <h3 id="pw_t">Confirme sua senha<button data-x aria-label="Fechar">×</button></h3>
+      <p class="muted" style="margin:0">Para ${esc(acao)}, digite a senha da sua conta no Soma.</p>
+      <label class="field"><span>Senha</span><input type="password" id="pw_s" autocomplete="current-password" enterkeyhint="done"></label>
+      <p class="hint" id="pw_m" role="alert" style="color:var(--bad)"></p>
+      <div class="btnrow"><button class="btn" data-x>Cancelar</button><button class="btn danger" id="pw_ok" style="flex:1">Confirmar exclusão</button></div></div></div>`;
+    const q=x=>root.querySelector(x), fim=v=>{root.innerHTML='';res(v)};
+    root.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>fim(false));
+    q('.pw-bg').addEventListener('click',e=>{if(e.target.classList.contains('pw-bg'))fim(false)});
+    const ok=async()=>{
+      const sen=q('#pw_s').value, m=q('#pw_m'), b=q('#pw_ok');
+      if(!sen){m.textContent='Digite a senha.';return}
+      const u=auth&&auth.currentUser; if(!u){m.textContent='Entre de novo na sua conta.';return}
+      b.disabled=true; b.textContent='Conferindo…'; m.textContent='';
+      try{await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,sen));senhaOkAte=Date.now()+5*60e3;fim(true)}
+      catch(err){b.disabled=false;b.textContent='Confirmar exclusão';const c=err&&err.code||'';
+        m.textContent=c.includes('network')?'Sem internet. Para excluir é preciso estar conectado.':c.includes('too-many')?'Muitas tentativas. Espere alguns minutos.':'Senha incorreta.';
+        q('#pw_s').select()}
+    };
+    q('#pw_ok').onclick=ok; q('#pw_s').addEventListener('keydown',e=>{if(e.key==='Enter')ok()});
+    setTimeout(()=>q('#pw_s')&&q('#pw_s').focus(),60);
+  });
+}
+
+/* ---------- Lembrete diário ----------
+   Guardado neste aparelho. O aviso aparece: (1) pelo próprio app, ao abrir depois do horário sem nada lançado
+   no dia; (2) em segundo plano, quando o navegador permite (Android com o app instalado); (3) pelo calendário
+   do celular, com o evento diário que o app gera (funciona em qualquer celular, inclusive iPhone). */
+const LEMB_PADRAO={on:false,hora:'20:00'};
+function lembCfg(){try{return {...LEMB_PADRAO,...JSON.parse(lsGet('cf_lembrete')||'{}')}}catch(e){return {...LEMB_PADRAO}}}
+function lancouHoje(){const h=hojeISO();return (S.lancRaw||[]).some(l=>(l.data===h&&(!S.uid||l.autor===S.uid))||(l.criado&&new Date(l.criado).toISOString().slice(0,10)===h&&(!S.uid||l.autor===S.uid)))}
+function lembAtrasado(){const c=lembCfg(); if(!c.on) return false; const n=new Date(), hm=pad(n.getHours())+':'+pad(n.getMinutes()); return hm>=c.hora && !lancouHoje()}
+async function lembSync(){
+  const c=lembCfg();
+  try{const cache=await caches.open('soma-cfg');await cache.put('lembrete',new Response(JSON.stringify({...c,lancouHoje:lancouHoje()?hojeISO():''})))}catch(e){}
+  try{const reg=await navigator.serviceWorker?.ready;
+    if(reg&&'periodicSync' in reg){
+      if(c.on){const st=await navigator.permissions.query({name:'periodic-background-sync'}).catch(()=>null);
+        if(!st||st.state==='granted') await reg.periodicSync.register('soma-lembrete',{minInterval:3*60*60*1000})}
+      else await reg.periodicSync.unregister('soma-lembrete')}
+  }catch(e){}
+}
+async function lembAvisar(){
+  if(!lembAtrasado()) return;
+  const h=hojeISO(); if(lsGet('cf_lemb_ult')===h) return; lsSet('cf_lemb_ult',h);
+  try{if('Notification' in window&&Notification.permission==='granted'){const reg=await navigator.serviceWorker?.ready;
+    const t='Soma · lançamentos do dia', o={body:'Você ainda não lançou as despesas de hoje. Leva 1 minuto.',icon:'icon-192.png',badge:'icon-192.png',tag:'soma-lembrete'};
+    reg?reg.showNotification(t,o):new Notification(t,o)}}catch(e){}
+}
+function lembIcs(){
+  const c=lembCfg(), [hh,mm]=c.hora.split(':'), d=hojeISO().replace(/-/g,'');
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Soma//Lembrete//PT','BEGIN:VEVENT','UID:soma-lembrete-diario@soma','DTSTAMP:'+d+'T000000',
+    'DTSTART:'+d+'T'+hh+mm+'00','DURATION:PT5M','RRULE:FREQ=DAILY','SUMMARY:Soma: lançar as despesas do dia',
+    'DESCRIPTION:Abra o Soma e lance o que gastou hoje: '+location.href.split('#')[0],
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Lançar as despesas no Soma','TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+  try{const u=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));const a=document.createElement('a');a.href=u;a.download='lembrete-soma.ics';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);toast('Abra o arquivo para adicionar ao calendário')}
+  catch(e){toast('Não foi possível gerar o lembrete aqui.')}
+}
+function formLembrete(){
+  const c=lembCfg(), suporta='Notification' in window, perm=suporta?Notification.permission:'indisponível';
+  abrir(`<h3>Lembrete diário<button data-close aria-label="Fechar">×</button></h3>
+    <p class="muted" style="margin:0">Um aviso por dia para lançar o que você gastou, enquanto ainda lembra de cada despesa.</p>
+    <label class="field"><span>Horário do lembrete</span><input type="time" id="lb_h" value="${c.hora}"></label>
+    <label class="chk" style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="lb_on" ${c.on?'checked':''}> <span>Avisar todo dia neste aparelho</span></label>
+    <p class="hint">${!suporta?'Este navegador não mostra notificações. Use o lembrete pelo calendário abaixo.':perm==='denied'?'As notificações do Soma estão bloqueadas neste aparelho. Libere nas configurações do navegador, ou use o calendário abaixo.':'Se você ainda não tiver lançado nada no dia, o Soma avisa a partir desse horário. No Android, com o app instalado na tela inicial, o aviso pode chegar com o app fechado.'}</p>
+    <button class="btn primary block" id="lb_ok">Salvar</button>
+    <div class="card" style="padding:12px;margin-top:4px"><b>Aviso garantido, inclusive no iPhone</b>
+      <p class="hint" style="margin:6px 0 10px">Cria um evento diário no calendário do celular, no horário escolhido, com alarme. Ele toca mesmo com o Soma fechado.</p>
+      <button class="btn block" id="lb_ics">Adicionar ao calendário</button></div>`,el=>{
+    const q=x=>el.querySelector(x);
+    q('#lb_ok').onclick=async()=>{
+      const n={on:q('#lb_on').checked,hora:q('#lb_h').value||'20:00'};
+      if(n.on&&suporta&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
+      lsSet('cf_lembrete',JSON.stringify(n)); lsSet('cf_lemb_ult',''); await lembSync(); fechar(); render();
+      toast(n.on?`Lembrete diário às ${n.hora}`:'Lembrete desligado');
+    };
+    q('#lb_ics').onclick=()=>{const n={...lembCfg(),hora:q('#lb_h').value||'20:00'};lsSet('cf_lembrete',JSON.stringify(n));lembIcs()};
+  });
+}
+document.addEventListener('visibilitychange',()=>{lembSync();if(document.visibilityState==='visible')lembAvisar()});
+setInterval(()=>{if(document.visibilityState==='visible')lembAvisar()},5*60*1000);
+
+/* ---------- Categoria: ver os lançamentos ---------- */
+function verCategoria(cid,ano,sub){
+  const c=catById(cid); if(!c) return;
+  ano=ano||+hojeISO().slice(0,4);
+  const base=(S.modo==='pj'?S.lancRaw.filter(l=>visivel(l)&&l.empresa===S.pjSel):S.lanc).filter(l=>l.cat===cid&&(l.tipo==='despesa'||l.tipo==='receita'));
+  const doAno=base.filter(l=>l.data.startsWith(String(ano)));
+  const lista=(sub?doAno.filter(l=>l.sub===sub):doAno).sort(ordData);
+  const total=sum(doAno), porSub=agrupa(doAno,l=>l.sub||'Sem subcategoria'), mx=porSub[0]?.[1]||1;
+  const meses=new Set(doAno.map(l=>l.data.slice(0,7))).size||1;
+  abrir(`<h3>${icone(cid)} ${esc(c.nome)}<button data-close aria-label="Fechar">×</button></h3>
+    <div class="btnrow" style="justify-content:space-between;align-items:center"><button class="btn small" id="vc_prev" aria-label="Ano anterior">‹</button><b>${ano}</b><button class="btn small" id="vc_next" aria-label="Próximo ano">›</button></div>
+    <div class="card" style="padding:12px"><span class="label">Total no ano</span><div style="font-size:24px;font-weight:800;margin:2px 0">${brl(total)}</div>
+      <small class="muted">${doAno.length} lançamento${doAno.length!==1?'s':''} · média de ${brl0(total/meses)} por mês com lançamento</small></div>
+    ${porSub.length>1||sub?`<div><span class="label">Por subcategoria ${sub?'· toque de novo para ver todas':'· toque para filtrar'}</span><div class="rows" style="margin-top:6px">${porSub.map(([k,v])=>`<button class="row vc-sub" data-sub="${esc(k)}" style="border:0;background:${sub===k?'var(--surface-2)':'none'};width:100%;text-align:left;color:inherit;font:inherit;border-radius:8px"><span class="n">${esc(k)}</span><span class="v">${brl(v)}</span><span class="bar"><i style="width:${(v/mx*100).toFixed(1)}%"></i></span><span class="sub">${(v/(total||1)*100).toFixed(0)}%</span></button>`).join('')}</div></div>`:''}
+    <div><span class="label">${sub?esc(sub):'Lançamentos'} (${lista.length})</span>
+      <div style="margin-top:4px" id="vc_lista">${lista.length?lista.slice(0,300).map(txRow).join(''):'<p class="empty">Nenhum lançamento nesta categoria em '+ano+'.</p>'}</div>
+      ${lista.length>300?'<p class="hint">Mostrando os 300 mais recentes. Veja todos em Relatórios.</p>':''}</div>
+    <div class="btnrow"><button class="btn" id="vc_rel" style="flex:1">Abrir em Relatórios</button>${podeLancar()?`<button class="btn" id="vc_edit" style="flex:1">Editar categoria</button>`:''}</div>`,el=>{
+    const q=x=>el.querySelector(x);
+    q('#vc_prev').onclick=()=>verCategoria(cid,ano-1,sub);
+    q('#vc_next').onclick=()=>verCategoria(cid,ano+1,sub);
+    el.querySelectorAll('.vc-sub').forEach(b=>b.onclick=()=>verCategoria(cid,ano,sub===b.dataset.sub?'':b.dataset.sub));
+    q('#vc_lista').onclick=e=>{const b=e.target.closest('[data-act="editLanc"]');if(!b)return;const l=S.lancRaw.find(x=>x.id===b.dataset.id);if(l)(l.tipo==='ajuste'?formAjusteLanc(l):formLanc(l))};
+    q('#vc_rel').onclick=()=>{fechar();S.f={ano,tipo:cid.endsWith('receitas')?'receita':'despesa',cat:cid,sub:sub||'',item:'',autor:'',conta:''};S.tab=S.modo==='pj'?S.tab:'relatorios';render();scrollTo(0,0)};
+    if(q('#vc_edit')) q('#vc_edit').onclick=()=>formCat(cid);
+  });
+}
+
+/* ---------- Painel de saldos: cada conta, carteira e cartão ---------- */
+function painelSaldos(emp){
+  const corr=S.contas.filter(c=>(c.tipo==='banco'&&!ehInvest(c)&&(c.empresa||'')===emp)||(!emp&&c.tipo==='carteira'));
+  const inv=investDe(emp), cart=S.contas.filter(c=>c.tipo==='cartao'&&(c.empresa||'')===emp);
+  if(!corr.length&&!inv.length&&!cart.length) return '';
+  const tile=(c,valor,lin2,act,cls,cor)=>`<button class="stile ${cls||''}" data-act="${act}" data-id="${c.id}" style="--c:${cor}">
+    <span class="st-k">${c.tipo==='cartao'?'Cartão':c.tipo==='carteira'?'Carteira':ehInvest(c)?'Investimento':'Conta'}</span>
+    <span class="st-n">${esc(c.nome)}</span><b class="${valor<0?'neg':''}">${brl(valor)}</b><small>${lin2}</small></button>`;
+  const ts=[];
+  corr.forEach(c=>ts.push(tile(c,saldoConta(c),c.tipo==='carteira'?'dinheiro em espécie':'saldo hoje','verConta','',c.tipo==='carteira'?'var(--warn)':'var(--accent)')));
+  inv.forEach(c=>ts.push(tile(c,saldoConta(c),'guardado','verConta','','var(--c-save)')));
+  cart.forEach(c=>{const r=resumoCartao(c),pct=c.limite?r.usado/c.limite:0;
+    ts.push(tile(c,r.aPagar,`a pagar${r.fechPend>0&&c.vencimento?' · vence dia '+c.vencimento:''}${r.disp!=null?` · disp. ${brl0(r.disp)}`:''}`,'verFatura',pct>=.9?'bad':pct>=.7?'warn':'','var(--p2)')+'');
+  });
+  const disp=somaSaldos(corr), aPagar=cart.reduce((a,c)=>a+resumoCartao(c).aPagar,0);
+  return `<section><div class="sec-t"><h2>Saldos</h2><button class="lnk" data-act="tab" data-tab="contas">contas e cartões</button></div>
+    <div class="card stot"><div><span>Em conta${!emp?' e carteira':''}</span><b class="${disp<0?'neg':''}">${brl(disp)}</b></div><div><span>Faturas a pagar</span><b>${brl(aPagar)}</b></div><div><span>Livre</span><b class="${disp-aPagar<0?'neg':''}">${brl(disp-aPagar)}</b></div></div>
+    <div class="stiles">${ts.join('')}</div></section>`;
 }
 
 /* ---------- Backup ---------- */
@@ -1969,6 +2103,9 @@ $view.addEventListener('click',e=>{
   if(a==='visao'){S.visao=b.dataset.v;render()}
   if(a==='trocaFam'){lsSet('cf_fam',id);entrar(auth.currentUser)}
   if(a==='editCat') formCat(b.dataset.cat);
+  if(a==='verCatLista') verCategoria(b.dataset.cat);
+  if(a==='lembrete') formLembrete();
+  if(a==='lancar') document.getElementById('addBtn').click();
   if(a==='novaCat') formCat(null,b.dataset.pj==='1');
   if(a==='backup'){baixarBackup();setTimeout(render,300)}
   if(a==='abrirSalario'){if(S.tab!=='salario')S.salVolta=S.tab;S.tab='salario';render();scrollTo(0,0)}
@@ -2202,7 +2339,7 @@ else{
   db={doc:p=>refDoc(fs.doc(px(p))),collection:p=>refCol(fs.collection(px(p)))};
   auth.onAuthStateChanged(u=>entrar(u));
 }
-if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(()=>lembSync()).catch(()=>{});
 </script>
 </body>
 </html>
