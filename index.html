@@ -2084,7 +2084,7 @@ function painelSaldos(emp){
   inv.forEach(c=>ts.push(tile(c,saldoConta(c),'guardado','verConta','',corConta(c))));
   const disp=somaSaldos(corr), aPagar=cart.reduce((a,c)=>{const r=resumoCartao(c);return a+(r.fechPend>0?r.fechPend:r.abertaPend)},0);
   return `<section><div class="sec-t"><h2>Saldos</h2><button class="lnk" data-act="tab" data-tab="contas">contas e cartões</button></div>
-    <div class="card stot"><div class="st-a"><span>Em conta${!emp?' e carteira':''}</span><b class="${disp<0?'neg':'pos'}">${brl(disp)}</b></div><div class="st-b"><span>Próximas faturas</span><b class="due">${brl(aPagar)}</b></div><div class="st-c"><span>Livre</span><b class="${disp-aPagar<0?'neg':'pos'}">${brl(disp-aPagar)}</b></div></div>
+    <div class="card stot"><div class="st-a"><span>Em conta${!emp?' e carteira':''}</span><b class="${disp<0?'neg':'pos'}">${brl(disp)}</b></div><div class="st-b"><span>Próximas faturas</span><b class="due">${brl(aPagar)}</b></div><div class="st-c">${disp-aPagar<0?`<span>Falta para as faturas</span><b class="due">${brl(aPagar-disp)}</b>`:`<span>Sobra após faturas</span><b class="pos">${brl(disp-aPagar)}</b>`}</div></div>
     <div class="stiles">${ts.join('')}</div></section>`;
 }
 
